@@ -1,0 +1,106 @@
+// Presence — Prisma schema (Phase 3: Database)
+// Run `npx prisma migrate dev --name init` against a real PostgreSQL instance
+// to create these tables. See ../.env.example for DATABASE_URL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  ORGANIZER
+  ATTENDEE
+}
+
+enum EventStatus {
+  draft
+  published
+  cancelled
+  completed
+}
+
+enum RegistrationStatus {
+  confirmed
+  cancelled
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(ATTENDEE)
+  googleId     String?  @unique
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  organizedEvents Event[]        @relation("EventOrganizer")
+  registrations   Registration[]
+  checkInsMade    Attendance[]   @relation("CheckedInBy")
+
+  @@index([role])
+}
+
+model Event {
+  id                    String      @id @default(cuid())
+  title                 String
+  description           String
+  longDescription       String?
+  image                 String?
+  category              String
+  date                  DateTime
+  startTime             String
+  endTime               String
+  venue                 String
+  capacity              Int
+  registrationDeadline  DateTime
+  status                EventStatus @default(draft)
+  contact               String?
+  organizerId           String
+  organizer             User        @relation("EventOrganizer", fields: [organizerId], references: [id])
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  registrations Registration[]
+
+  @@index([status])
+  @@index([date])
+  @@index([organizerId])
+}
+
+model Registration {
+  id                     String             @id @default(cuid())
+  userId                 String
+  user                   User               @relation(fields: [userId], references: [id])
+  eventId                String
+  event                  Event              @relation(fields: [eventId], references: [id])
+  registrationReference  String             @unique
+  status                 RegistrationStatus @default(confirmed)
+  attendanceToken        String             @unique
+  createdAt              DateTime           @default(now())
+
+  attendance Attendance?
+
+  // A user may only hold one active registration per event.
+  @@unique([userId, eventId])
+  @@index([eventId])
+  @@index([attendanceToken])
+}
+
+model Attendance {
+  id             String       @id @default(cuid())
+  registrationId String       @unique
+  registration   Registration @relation(fields: [registrationId], references: [id])
+  eventId        String
+  checkedInAt    DateTime     @default(now())
+  checkedInById  String?
+  checkedInBy    User?        @relation("CheckedInBy", fields: [checkedInById], references: [id])
+
+  @@index([eventId])
+}
